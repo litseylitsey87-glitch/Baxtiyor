@@ -2,15 +2,390 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <title>Мой сайт</title>
-</head>
-<body>
-    <h1>Мой первый сайт</h1>
-    <p>Добро пожаловать!</p>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Street Racing</title>
 
-    <button onclick="alert('Привет!')">
-        Нажми меня
-    </button>
+<style>
+* {
+    box-sizing: border-box;
+    touch-action: manipulation;
+}
+
+body {
+    margin: 0;
+    background: #10141c;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    margin: 12px 0;
+    color: #00e5ff;
+}
+
+#game {
+    background: #333;
+    border: 3px solid #555;
+    border-radius: 10px;
+    width: 360px;
+    max-width: 95vw;
+    height: auto;
+    display: block;
+    margin: auto;
+}
+
+#score {
+    font-size: 22px;
+    margin: 10px;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 25px;
+    margin: 15px;
+}
+
+button {
+    background: #263449;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 15px 35px;
+    font-size: 25px;
+    cursor: pointer;
+}
+
+button:active {
+    background: #00a8cc;
+}
+
+#restart {
+    display: none;
+    margin: 10px auto;
+    background: #008b58;
+    font-size: 18px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🏁 STREET RACING</h1>
+
+<div id="score">Очки: 0</div>
+
+<canvas id="game" width="360" height="600"></canvas>
+
+<button id="restart" onclick="restartGame()">
+    Играть снова
+</button>
+
+<div class="controls">
+    <button onclick="moveLeft()">←</button>
+    <button onclick="moveRight()">→</button>
+</div>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// Центры трёх полос
+const lanes = [80, 180, 280];
+
+let playerLane = 1;
+let enemies = [];
+let score = 0;
+let speed = 250;
+let gameOver = false;
+let roadOffset = 0;
+let spawnTimer = 0;
+let lastTime = 0;
+
+const carWidth = 44;
+const carHeight = 80;
+const playerY = 490;
+
+// Управление машиной
+
+function moveLeft() {
+    if (!gameOver && playerLane > 0) {
+        playerLane--;
+    }
+}
+
+function moveRight() {
+    if (!gameOver && playerLane < 2) {
+        playerLane++;
+    }
+}
+
+document.addEventListener("keydown", function(e) {
+    if (e.key === "ArrowLeft" || e.key === "a") {
+        e.preventDefault();
+        moveLeft();
+    }
+
+    if (e.key === "ArrowRight" || e.key === "d") {
+        e.preventDefault();
+        moveRight();
+    }
+});
+
+// Рисование дороги
+
+function drawRoad() {
+    ctx.fillStyle = "#286b32";
+    ctx.fillRect(0, 0, 360, 600);
+
+    ctx.fillStyle = "#35383e";
+    ctx.fillRect(30, 0, 300, 600);
+
+    // Края дороги
+
+    ctx.fillStyle = "white";
+    ctx.fillRect(30, 0, 4, 600);
+    ctx.fillRect(326, 0, 4, 600);
+
+    // Разделительные линии
+
+    for (let y = -80; y < 600; y += 80) {
+        ctx.fillRect(128, y + roadOffset, 4, 40);
+        ctx.fillRect(228, y + roadOffset, 4, 40);
+    }
+}
+
+// Рисование автомобиля
+
+function drawCar(x, y, color, opposite = false) {
+
+    ctx.save();
+
+    ctx.translate(x, y + carHeight / 2);
+
+    if (opposite) {
+        ctx.rotate(Math.PI);
+    }
+
+    ctx.translate(-carWidth / 2, -carHeight / 2);
+
+    // Колёса
+
+    ctx.fillStyle = "#080808";
+
+    ctx.fillRect(-4, 12, 9, 18);
+    ctx.fillRect(39, 12, 9, 18);
+
+    ctx.fillRect(-4, 52, 9, 18);
+    ctx.fillRect(39, 52, 9, 18);
+
+    // Кузов
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, carWidth, carHeight, 9);
+    ctx.fill();
+
+    // Переднее стекло
+
+    ctx.fillStyle = "#152738";
+    ctx.fillRect(6, 17, 32, 16);
+
+    // Заднее стекло
+
+    ctx.fillRect(6, 53, 32, 12);
+
+    // Передние фары
+
+    ctx.fillStyle = "#ffffcc";
+    ctx.fillRect(4, 3, 11, 6);
+    ctx.fillRect(29, 3, 11, 6);
+
+    // Задние фары
+
+    ctx.fillStyle = "#ff2222";
+    ctx.fillRect(4, 72, 11, 5);
+    ctx.fillRect(29, 72, 11, 5);
+
+    ctx.restore();
+}
+
+// Создание встречных машин
+
+function spawnEnemy() {
+
+    // Выбирается только одна из трёх полос
+
+    const lane = Math.floor(Math.random() * 3);
+
+    // Проверка свободного места
+
+    const occupied = enemies.some(enemy =>
+        enemy.lane === lane && enemy.y < 120
+    );
+
+    if (occupied) return;
+
+    const colors = [
+        "#ff3030",
+        "#ffcc00",
+        "#ffffff",
+        "#a855f7",
+        "#ff8800"
+    ];
+
+    enemies.push({
+        lane: lane,
+        x: lanes[lane],
+        y: -carHeight,
+        color: colors[
+            Math.floor(Math.random() * colors.length)
+        ]
+    });
+}
+
+// Проверка столкновения
+
+function checkCollision(enemy) {
+
+    return (
+        enemy.lane === playerLane &&
+        enemy.y + carHeight > playerY &&
+        enemy.y < playerY + carHeight
+    );
+}
+
+// Обновление игры
+
+function update(dt) {
+
+    roadOffset = (roadOffset + speed * dt) % 80;
+
+    spawnTimer += dt;
+
+    const interval = Math.max(
+        0.65,
+        1.4 - score * 0.015
+    );
+
+    if (spawnTimer >= interval) {
+        spawnEnemy();
+        spawnTimer = 0;
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+
+        const enemy = enemies[i];
+
+        enemy.y += speed * dt;
+
+        if (checkCollision(enemy)) {
+            gameOver = true;
+
+            document.getElementById("restart")
+                .style.display = "block";
+
+            return;
+        }
+
+        if (enemy.y > canvas.height) {
+
+            enemies.splice(i, 1);
+
+            score++;
+            speed = Math.min(650, 250 + score * 8);
+
+            document.getElementById("score")
+                .textContent = "Очки: " + score;
+        }
+    }
+}
+
+// Отображение игры
+
+function render() {
+
+    drawRoad();
+
+    enemies.forEach(enemy => {
+        drawCar(
+            lanes[enemy.lane],
+            enemy.y,
+            enemy.color,
+            true
+        );
+    });
+
+    // Машина игрока
+
+    drawCar(
+        lanes[playerLane],
+        playerY,
+        "#00bfff"
+    );
+
+    // Экран окончания игры
+
+    if (gameOver) {
+
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+        ctx.fillRect(0, 0, 360, 600);
+
+        ctx.fillStyle = "#ff4444";
+        ctx.font = "bold 38px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", 180, 270);
+
+        ctx.fillStyle = "white";
+        ctx.font = "24px Arial";
+        ctx.fillText("Очки: " + score, 180, 320);
+    }
+}
+
+// Игровой цикл
+
+function gameLoop(time) {
+
+    const dt = lastTime
+        ? Math.min((time - lastTime) / 1000, 0.05)
+        : 0;
+
+    lastTime = time;
+
+    if (!gameOver) {
+        update(dt);
+    }
+
+    render();
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Перезапуск игры
+
+function restartGame() {
+
+    playerLane = 1;
+    enemies = [];
+    score = 0;
+    speed = 250;
+    spawnTimer = 0;
+    roadOffset = 0;
+    gameOver = false;
+
+    document.getElementById("score")
+        .textContent = "Очки: 0";
+
+    document.getElementById("restart")
+        .style.display = "none";
+}
+
+requestAnimationFrame(gameLoop);
+
+</script>
+
 </body>
 </html>
