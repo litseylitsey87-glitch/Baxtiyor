@@ -7,54 +7,57 @@
 <title>Поиск изображений</title>
 
 <style>
-    body {
-        margin: 0;
-        background: #101827;
-        color: white;
-        font-family: Arial, sans-serif;
-        text-align: center;
-        padding: 50px 15px;
-    }
+body {
+    margin: 0;
+    padding: 50px 15px;
+    background: #101827;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
 
-    h1 {
-        font-size: 36px;
-        color: #38bdf8;
-    }
+h1 {
+    color: #38bdf8;
+}
 
-    input {
-        width: 65%;
-        max-width: 450px;
-        padding: 15px;
-        font-size: 18px;
-        border: none;
-        border-radius: 12px;
-        outline: none;
-    }
+input {
+    width: 60%;
+    max-width: 450px;
+    padding: 15px;
+    font-size: 18px;
+    border: none;
+    border-radius: 12px;
+    outline: none;
+}
 
-    button {
-        padding: 15px 25px;
-        background: #2563eb;
-        color: white;
-        border: none;
-        border-radius: 12px;
-        font-size: 18px;
-        cursor: pointer;
-    }
+button {
+    padding: 15px 25px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-size: 18px;
+    cursor: pointer;
+}
 
-    button:hover {
-        background: #1d4ed8;
-    }
+button:hover {
+    background: #1d4ed8;
+}
 
-    #result {
-        margin-top: 35px;
-    }
+#result {
+    margin-top: 35px;
+}
 
-    img {
-        width: 400px;
-        max-width: 90%;
-        border-radius: 20px;
-        box-shadow: 0 0 25px #38bdf855;
-    }
+img {
+    width: 400px;
+    max-width: 90%;
+    border-radius: 20px;
+    box-shadow: 0 0 25px #38bdf855;
+}
+
+a {
+    color: #38bdf8;
+}
 </style>
 </head>
 
@@ -62,10 +65,12 @@
 
 <h1>🔍 Поиск изображений</h1>
 
-<p>Введите название изображения</p>
+<p>Найди нужное изображение</p>
 
-<input id="search" type="text"
-       placeholder="Введите название...">
+<input id="search"
+       type="text"
+       placeholder="Введите название..."
+       oninput="findImage()">
 
 <button onclick="findImage()">Найти</button>
 
@@ -73,36 +78,84 @@
 
 <script>
 
+const images = [
+    {
+        name: "abu.png",
+        src: "abu.png",
+        keywords: ["abu", "абу", "abuu", "абуу"]
+    }
+];
+
+// Проверка небольших опечаток
+function distance(a, b) {
+    const dp = Array.from(
+        {length: a.length + 1},
+        () => Array(b.length + 1).fill(0)
+    );
+
+    for (let i = 0; i <= a.length; i++)
+        dp[i][0] = i;
+
+    for (let j = 0; j <= b.length; j++)
+        dp[0][j] = j;
+
+    for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+            dp[i][j] = Math.min(
+                dp[i-1][j] + 1,
+                dp[i][j-1] + 1,
+                dp[i-1][j-1] +
+                (a[i-1] === b[j-1] ? 0 : 1)
+            );
+        }
+    }
+
+    return dp[a.length][b.length];
+}
+
 function findImage() {
     const query = document
         .getElementById("search")
-        .value.trim().toLowerCase();
+        .value.trim().toLowerCase()
+        .replace(/\.(png|jpg|jpeg|webp)$/i, "");
 
     const result = document.getElementById("result");
 
-    if (query === "abu" || query === "abu.png") {
+    result.innerHTML = "";
 
-        result.innerHTML = `
+    if (!query) return;
+
+    const found = images.filter(image => {
+
+        const words = [
+            image.name.replace(/\.[^.]+$/, ""),
+            ...image.keywords
+        ];
+
+        return words.some(word =>
+            word.includes(query) ||
+            query.includes(word) ||
+            (query.length >= 3 &&
+             distance(query, word) <= 1)
+        );
+    });
+
+    if (found.length === 0) {
+        result.textContent = "Изображение не найдено";
+        return;
+    }
+
+    found.forEach(image => {
+        result.innerHTML += `
             <h2>Изображение найдено!</h2>
-            <img src="abu.png" alt="abu">
-            <p>abu.png</p>
-            <a href="abu.png" download
-               style="color: #38bdf8;">
-               Скачать изображение
+            <img src="${image.src}" alt="${image.name}">
+            <p>${image.name}</p>
+            <a href="${image.src}" download>
+                Скачать изображение
             </a>
         `;
-
-    } else {
-        result.textContent = "Изображение не найдено!";
-    }
-}
-
-document.getElementById("search")
-    .addEventListener("keydown", function(event) {
-        if (event.key === "Enter") {
-            findImage();
-        }
     });
+}
 
 </script>
 
